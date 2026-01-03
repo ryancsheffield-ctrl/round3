@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trivia Loop-de-Loop: The 8-Stage Challenge</title>
+    <style>
+        :root {
+            --bg-color: #2c3e50;
+            --text-color: white;
+            --accent-color: #f1c40f;
+            --tile-bg: #ecf0f1;
+            --tile-text: #2c3e50;
+            --drag-active: #3498db;
+            --submit-btn: #e67e22;
+            --submit-hover: #d35400;
+            --lock-active: #2ecc71;
+            --tile-height: 60px;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+            padding-top: 100px;
+            user-select: none;
+        }
+
+        /* --- TOP BAR --- */
+        #top-bar {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 70px;
+            background-color: #34495e;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 40px;
+            box-sizing: border-box;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.5);
+            z-index: 500;
+        }
+
+        #timer-display {
+            font-size: 2.5em; font-weight: bold;
+            font-family: 'Courier New', Courier, monospace;
+            color: #e74c3c;
+        }
+
+        #stage-display {
+            font-size: 1.5em; font-weight: bold;
+            color: var(--accent-color);
+            text-transform: uppercase;
+        }
+
+        h1 { color: var(--accent-color); margin-bottom: 5px; text-align: center; }
+        p.instructions { text-align: center; margin-bottom: 30px; font-size: 1.1em; color: #bdc3c7; }
+
+        /* --- GAME AREA --- */
+        .game-container {
+            display: flex; justify-content: center;
+            width: 100%; max-width: 1000px;
+            gap: 10px; position: relative;
+        }
+
+        .column { display: flex; flex-direction: column; gap: 10px; }
+        #left-col { width: 40%; }
+        #lock-col { width: 60px; align-items: center; }
+        #right-col { width: 40%; }
+
+        .column-header {
+            text-align: center; font-weight: bold; font-size: 1.1em;
+            margin-bottom: 10px; text-transform: uppercase; letter-spacing: 1px;
+            border-bottom: 2px solid #7f8c8d; padding-bottom: 10px; height: 30px;
+        }
+
+        /* --- TILES --- */
+        .tile {
+            height: var(--tile-height);
+            display: flex; align-items: center; justify-content: center;
+            background-color: var(--tile-bg); color: var(--tile-text);
+            border-radius: 5px; font-weight: 600;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+            font-size: 0.95em; text-align: center;
+            padding: 0 10px; box-sizing: border-box;
+        }
+
+        .tile.static { background-color: #95a5a6; color: #fff; cursor: default; }
+
+        .tile.draggable {
+            cursor: grab; background-color: #fff; position: relative;
+            transition: transform 0.2s, box-shadow 0.2s, background-color 0.2s;
+        }
+        .tile.draggable:active { cursor: grabbing; }
+        .tile.dragging { opacity: 0.5; border: 2px dashed #7f8c8d; }
+        .tile.drag-over { transform: scale(1.05); box-shadow: 0 0 10px var(--drag-active); z-index: 10; }
+        .tile.locked {
+            border: 2px solid var(--lock-active); background-color: #e8f8f5;
+            color: #2c3e50; cursor: not-allowed;
+        }
+
+        /* --- LOCK BUTTONS --- */
+        .lock-slot { height: var(--tile-height); display: flex; align-items: center; justify-content: center; }
+        .lock-btn {
+            width: 25px; height: 25px; border-radius: 50%;
+            border: 3px solid white; background-color: transparent;
+            cursor: pointer; transition: all 0.2s;
+        }
+        .lock-btn:hover { transform: scale(1.1); }
+        .lock-btn.active {
+            background-color: var(--lock-active); border-color: var(--lock-active);
+            box-shadow: 0 0 8px var(--lock-active);
+        }
+
+        /* --- UI ELEMENTS --- */
+        #submit-btn {
+            margin-top: 30px; padding: 15px 40px; font-size: 1.5em;
+            background-color: var(--submit-btn); color: white;
+            border: none; border-radius: 50px; cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3); transition: background-color 0.2s;
+        }
+        #submit-btn:hover { background-color: var(--submit-hover); }
+        #submit-btn:disabled { background-color: #7f8c8d; cursor: not-allowed; }
+
+        /* --- OVERLAYS --- */
+        #feedback-overlay, #final-score-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            display: none; justify-content: center; align-items: center;
+            z-index: 1000;
+        }
+        #feedback-overlay { background-color: rgba(0,0,0,0.7); pointer-events: none; }
+        #final-score-overlay { background-color: rgba(0,0,0,0.9); flex-direction: column; z-index: 2000; }
+
+        .feedback-icon { font-size: 15rem; font-weight: bold; animation: popIn 0.4s ease-out; }
+        .icon-wrong { color: #e74c3c; }
+        .icon-correct { color: #2ecc71; }
+
+        #final-score-display { font-size: 10rem; color: #2ecc71; font-weight: bold; }
+        #final-score-label { font-size: 2rem; color: white; text-transform: uppercase; letter-spacing: 5px; }
+
+        @keyframes popIn { 0% { transform: scale(0); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+    </style>
+</head>
+<body>
+
+    <div id="top-bar">
+        <div id="stage-display">Stage 1 of 8</div>
+        <div id="timer-display">15:00</div>
+    </div>
+
+    <h1>Trivia Loop-de-Loop</h1>
+    <p class="instructions">Drag <strong>RIGHT</strong> answers to match the <strong>LEFT</strong>.<br>Click circles to <strong>LOCK</strong> rows. Press Submit when done.</p>
+
+    <div class="game-container">
+        <div class="column" id="left-col"><div class="column-header">Pair of Terms</div></div>
+        <div class="column" id="lock-col"><div class="column-header">Lock</div></div>
+        <div class="column" id="right-col"><div class="column-header">Unifying Category</div></div>
+    </div>
+
+    <button id="submit-btn" onclick="checkAllAnswers()">Submit Answers</button>
+
+    <div id="feedback-overlay"><div id="feedback-content"></div></div>
+    <div id="final-score-overlay">
+        <div id="final-score-label">Final Score</div>
+        <div id="final-score-display">0</div>
+    </div>
+
+<script>
+    // --- MASTER DATA (8 STAGES) ---
+    const allStages = [
+        [ // Stage 1
+            { hint: "Pastrami, Bologna", answer: "Charcuterie" },
+            { hint: "Bologna, Venice", answer: "Italian Cities" },
+            { hint: "Venice, Lock", answer: "Canal Terms" },
+            { hint: "Lock, Strand", answer: "Units of Hair" },
+            { hint: "Strand, Maroon", answer: "Terms for 'Abandon'" },
+            { hint: "Maroon, Salmon", answer: "Shades of Red" },
+            { hint: "Salmon, Pike", answer: "Fish" },
+            { hint: "Pike, Spear", answer: "Pole Weapons" },
+            { hint: "Spear, Parse", answer: "Anagrams of 'Reaps'" },
+            { hint: "Parse, Whole", answer: "Opposites of 'Skim'" }
+        ],
+        [ // Stage 2
+            { hint: "Dupe, Snooker", answer: "Terms for 'Deceive'" },
+            { hint: "Snooker, Pool", answer: "Billiards Games" },
+            { hint: "Pool, Space", answer: "Office ___" },
+            { hint: "Space, Alaska", answer: "Places Described as the Ultimate Frontier" },
+            { hint: "Alaska, Potato", answer: "Baked ___" },
+            { hint: "Potato, Surfing", answer: "Couch ___" },
+            { hint: "Surfing, Squash", answer: "2028 Olympic Sports" },
+            { hint: "Squash, Western", answer: "Spaghetti ___" },
+            { hint: "Western, Denver", answer: "Ham and Onion Omelettes" },
+            { hint: "Denver, Hope", answer: "Bobs of American Entertainment" }
+        ],
+        [ // Stage 3
+            { hint: "Avicenna, Bacon", answer: "Natural Philosophers" },
+            { hint: "Bacon, Flag", answer: "Things Canadian" },
+            { hint: "Flag, Kite", answer: "Things to Fly" },
+            { hint: "Kite, Eagle", answer: "Birds of Prey" },
+            { hint: "Eagle, Asset", answer: "Hounds with 'B' Removed" },
+            { hint: "Asset, City", answer: "Things that 'Capital' can Be" },
+            { hint: "City, River", answer: "Benin ___ (Nigeria)" },
+            { hint: "River, Rain", answer: "Joaquin Phoenix's Siblings" },
+            { hint: "Rain, El", answer: "___bow" },
+            { hint: "El, Una", answer: "Spanish Articles" }
+        ],
+        [ // Stage 4
+            { hint: "Chow, Mess", answer: "___ Hall (Military Eating Facilities)" },
+            { hint: "Mess, Scene", answer: "'You're Making a ___'" },
+            { hint: "Scene, Act", answer: "Play Subdivisions" },
+            { hint: "Act, Deed", answer: "Terms for 'Something Done'" },
+            { hint: "Deed, Title", answer: "Ownership Documents" },
+            { hint: "Title, Web", answer: "___ Page" },
+            { hint: "Web, Yarn", answer: "Things Spun" },
+            { hint: "Yarn, Epic", answer: "Long Stories" },
+            { hint: "Epic, Easy", answer: "Faith No More Hits" },
+            { hint: "Easy, Fast", answer: "Words One Letter from 'East'" }
+        ],
+        [ // Stage 5
+            { hint: "Night, Billy", answer: "Clubs" },
+            { hint: "Billy, Kid", answer: "Goats" },
+            { hint: "Kid, Child", answer: "Young People" },
+            { hint: "Child, Roberts", answer: "Julia ___" },
+            { hint: "Roberts, Jay", answer: "John ___ (US Supreme Court)" },
+            { hint: "Jay, Harrier", answer: "Birds" },
+            { hint: "Harrier, Chihuahua", answer: "Dog Breeds" },
+            { hint: "Chihuahua, Victoria", answer: "States" },
+            { hint: "Victoria, Emma", answer: "Spice Girls (First Names)" },
+            { hint: "Emma, Mansfield Park", answer: "Jane Austen Novels" }
+        ],
+        [ // Stage 6
+            { hint: "Pulse, BP", answer: "Things a Sphygmomanometer Measures" },
+            { hint: "BP, Shell", answer: "Big Oil Companies" },
+            { hint: "Shell, Slug", answer: "Ballistic Projectiles" },
+            { hint: "Slug, Octopus", answer: "Mollusks" },
+            { hint: "Octopus, Strange", answer: "Doctor ___ (Marvel)" },
+            { hint: "Strange, Top", answer: "Quark Flavors" },
+            { hint: "Top, Vert", answer: "___ical" },
+            { hint: "Vert, Sable", answer: "Heraldic Tinctures" },
+            { hint: "Sable, Fisher", answer: "Mustelids" },
+            { hint: "Fisher, Gatherer", answer: "Prehistoric Vocations" }
+        ],
+        [ // Stage 7
+            { hint: "Ammonia, Second", answer: "Bases" },
+            { hint: "Second, Mole", answer: "SI Units" },
+            { hint: "Mole, Zits", answer: "Dermatological Concerns" },
+            { hint: "Zits, Garfield", answer: "Syndicated Comic Strips" },
+            { hint: "Garfield, Buchanan", answer: "US Presidents" },
+            { hint: "Buchanan, Duck", answer: "Daisy ___" },
+            { hint: "Duck, Escape", answer: "Ways to Avoid" },
+            { hint: "Escape, Control", answer: "Keyboard Keys Spelled Out" },
+            { hint: "Control, Neat", answer: "___ Freak" },
+            { hint: "Neat, Etna", answer: "Anagrams of 'Ante'" }
+        ],
+        [ // Stage 8
+            { hint: "Frat, Green", answer: "Parties" },
+            { hint: "Green, Kidney", answer: "Beans" },
+            { hint: "Kidney, Sharon", answer: "___ Stone" },
+            { hint: "Sharon, Major", answer: "Prime Ministers" },
+            { hint: "Major, General", answer: "Officers" },
+            { hint: "General, Bird", answer: "Secretary ___" },
+            { hint: "Bird, Jordan", answer: "NBA Legends" },
+            { hint: "Jordan, Georgia", answer: "Countries" },
+            { hint: "Georgia, Hesse", answer: "States" },
+            { hint: "Hesse, Göring", answer: "Hermann ___" }
+        ]
+    ];
+
+    // --- VARIABLES ---
+    let currentStageIndex = 0;
+    let currentData = [];
+    let currentScore = 0;
+    let totalTime = 15 * 60; 
+    let timerInterval = null;
+    let draggedItem = null;
+    let gameActive = false;
+
+    // --- ELEMENTS ---
+    const leftCol = document.getElementById('left-col');
+    const lockCol = document.getElementById('lock-col');
+    const rightCol = document.getElementById('right-col');
+    const timerDisplay = document.getElementById('timer-display');
+    const stageDisplay = document.getElementById('stage-display');
+    const feedbackOverlay = document.getElementById('feedback-overlay');
+    const feedbackContent = document.getElementById('feedback-content');
+    const finalScoreOverlay = document.getElementById('final-score-overlay');
+    const finalScoreDisplay = document.getElementById('final-score-display');
+    const submitBtn = document.getElementById('submit-btn');
+
+    // --- INITIALIZATION ---
+    function initGame() {
+        startTimer();
+        loadStage(0);
+    }
+
+    function loadStage(index) {
+        if (index >= allStages.length) {
+            endGame();
+            return;
+        }
+
+        currentStageIndex = index;
+        currentData = allStages[index];
+        gameActive = true;
+        
+        stageDisplay.innerText = `Stage ${index + 1} of 8`;
+        submitBtn.disabled = false;
+
+        cleanColumns();
+
+        // 1. Build Left Column & Lock Column
+        currentData.forEach((item, idx) => {
+            const leftDiv = document.createElement('div');
+            leftDiv.className = 'tile static';
+            leftDiv.innerText = item.hint;
+            leftCol.appendChild(leftDiv);
+
+            const lockSlot = document.createElement('div');
+            lockSlot.className = 'lock-slot';
+            const lockBtn = document.createElement('div');
+            lockBtn.className = 'lock-btn';
+            lockBtn.onclick = () => toggleLock(idx);
+            lockSlot.appendChild(lockBtn);
+            lockCol.appendChild(lockSlot);
+        });
+
+        // 2. Build Right Column (Shuffled)
+        let shuffledAnswers = [...currentData].map(item => item.answer);
+        shuffleArray(shuffledAnswers);
+
+        shuffledAnswers.forEach(text => {
+            const div = document.createElement('div');
+            div.className = 'tile draggable';
+            div.draggable = true;
+            div.innerText = text;
+            div.dataset.value = text;
+            
+            div.addEventListener('dragstart', handleDragStart);
+            div.addEventListener('dragover', handleDragOver);
+            div.addEventListener('drop', handleDrop);
+            div.addEventListener('dragenter', handleDragEnter);
+            div.addEventListener('dragleave', handleDragLeave);
+            div.addEventListener('dragend', handleDragEnd);
+
+            rightCol.appendChild(div);
+        });
+    }
+
+    function cleanColumns() {
+        while (leftCol.children.length > 1) leftCol.removeChild(leftCol.lastChild);
+        while (lockCol.children.length > 1) lockCol.removeChild(lockCol.lastChild);
+        while (rightCol.children.length > 1) rightCol.removeChild(rightCol.lastChild);
+    }
+
+    // --- LOCK SYSTEM ---
+    function toggleLock(index) {
+        if (!gameActive) return;
+        const lockBtn = lockCol.children[index + 1].children[0];
+        const rightTile = rightCol.children[index + 1];
+
+        if (lockBtn.classList.contains('active')) {
+            lockBtn.classList.remove('active');
+            rightTile.classList.remove('locked');
+            rightTile.classList.add('draggable');
+            rightTile.draggable = true;
+        } else {
+            lockBtn.classList.add('active');
+            rightTile.classList.add('locked');
+            rightTile.classList.remove('draggable');
+            rightTile.draggable = false;
+        }
+    }
+
+    // --- DRAG & DROP ---
+    function handleDragStart(e) {
+        if (!gameActive || this.classList.contains('locked')) {
+            e.preventDefault();
+            return;
+        }
+        draggedItem = this;
+        this.classList.add('dragging');
+        e.dataTransfer.effectAllowed = 'move';
+    }
+
+    function handleDragOver(e) {
+        if (!gameActive) return;
+        e.preventDefault();
+        if (this.classList.contains('locked')) {
+            e.dataTransfer.dropEffect = 'none';
+        } else {
+            e.dataTransfer.dropEffect = 'move';
+        }
+    }
+
+    function handleDragEnter(e) {
+        if (this !== draggedItem && !this.classList.contains('locked')) {
+            this.classList.add('drag-over');
+        }
+    }
+
+    function handleDragLeave(e) {
+        this.classList.remove('drag-over');
+    }
+
+    function handleDrop(e) {
+        e.stopPropagation();
+        if (this.classList.contains('locked')) return false;
+        if (draggedItem !== this) {
+            const parent = rightCol;
+            const placeholder = document.createElement('div');
+            parent.insertBefore(placeholder, draggedItem);
+            parent.insertBefore(draggedItem, this);
+            parent.insertBefore(this, placeholder);
+            parent.removeChild(placeholder);
+        }
+        return false;
+    }
+
+    function handleDragEnd(e) {
+        this.classList.remove('dragging');
+        const tiles = rightCol.querySelectorAll('.tile');
+        tiles.forEach(tile => tile.classList.remove('drag-over'));
+    }
+
+    // --- CHECK ANSWERS (FIXED) ---
+    function checkAllAnswers() {
+        if(!gameActive) return;
+
+        const currentTiles = Array.from(rightCol.querySelectorAll('.tile'));
+        let allCorrect = true;
+
+        for (let i = 0; i < currentData.length; i++) {
+            const usersAnswer = currentTiles[i].innerText;
+            const correctAnswer = currentData[i].answer;
+
+            if (usersAnswer !== correctAnswer) {
+                allCorrect = false;
+                break;
+            }
+        }
+
+        feedbackOverlay.style.display = 'flex';
+
+        if (allCorrect) {
+            currentScore += 5;
+            feedbackContent.innerHTML = '<div class="feedback-icon icon-correct">✓</div>';
+            setTimeout(() => {
+                feedbackOverlay.style.display = 'none';
+                loadStage(currentStageIndex + 1);
+            }, 2000);
+        } else {
+            feedbackContent.innerHTML = '<div class="feedback-icon icon-wrong">X</div>';
+            setTimeout(() => {
+                feedbackOverlay.style.display = 'none';
+            }, 2000);
+        }
+    }
+
+    // --- TIMER & END GAME ---
+    function startTimer() {
+        updateTimerDisplay();
+        timerInterval = setInterval(() => {
+            totalTime--;
+            updateTimerDisplay();
+            if (totalTime <= 0) endGame();
+        }, 1000);
+    }
+
+    function updateTimerDisplay() {
+        if(totalTime < 0) totalTime = 0;
+        const m = Math.floor(totalTime / 60);
+        const s = totalTime % 60;
+        timerDisplay.innerText = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function endGame() {
+        clearInterval(timerInterval);
+        gameActive = false;
+        submitBtn.disabled = true;
+        finalScoreDisplay.innerText = currentScore;
+        finalScoreOverlay.style.display = 'flex';
+    }
+
+    function shuffleArray(array) {
+        for (let i = array.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [array[i], array[j]] = [array[j], array[i]];
+        }
+    }
+
+    initGame();
+</script>
+</body>
+</html>
